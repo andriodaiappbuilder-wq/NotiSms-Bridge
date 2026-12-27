@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account and device identity profile stored per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown on linked devices."
+        },
+        "email": {
+          "type": "string",
+          "description": "Private owner-only account email address."
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Custom label for this phone (defaults to device model)."
+        },
+        "shareAlertsEnabled": {
+          "type": "boolean",
+          "description": "Whether incoming partner messages trigger local Android notifications."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modified server timestamp (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "deviceName", "shareAlertsEnabled", "createdAt", "updatedAt"]
+    },
+    "DevicePairing": {
+      "title": "DevicePairing",
+      "description": "Pairing room linking a host phone and partner phone using a 6-character code.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "UID of the phone that created the pairing code."
+        },
+        "hostDisplayName": {
+          "type": "string",
+          "description": "Display name of the host user."
+        },
+        "hostDeviceName": {
+          "type": "string",
+          "description": "Device label of the host phone."
+        },
+        "partnerUid": {
+          "type": "string",
+          "description": "UID of the second linked phone (absent while OPEN)."
+        },
+        "partnerDisplayName": {
+          "type": "string",
+          "description": "Display name of the partner user (absent while OPEN)."
+        },
+        "partnerDeviceName": {
+          "type": "string",
+          "description": "Device label of the partner phone (absent while OPEN)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list of 1-2 member UIDs for secure list queries and subcollection auth."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "ACTIVE", "REVOKED"],
+          "description": "Pairing lifecycle state. REVOKED is terminal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modified server timestamp (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["hostUid", "hostDisplayName", "hostDeviceName", "memberUids", "status", "createdAt", "updatedAt"]
+    },
+    "SharedMessage": {
+      "title": "SharedMessage",
+      "description": "Real-time relayed alert, text message, or shared link between linked phones.",
+      "type": "object",
+      "properties": {
+        "pairingId": {
+          "type": "string",
+          "description": "Parent pairing code identifier."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the device/user who shared this alert."
+        },
+        "senderDeviceName": {
+          "type": "string",
+          "description": "Label of the phone that sent this alert."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized pair of authorized UIDs matching parent pairing."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["TEXT", "NOTIFICATION", "URGENT", "LINK"],
+          "description": "Visual category of the shared alert."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short alert headline or sender label."
+        },
+        "body": {
+          "type": "string",
+          "description": "Message or alert body text."
+        },
+        "sourceApp": {
+          "type": "string",
+          "description": "Optional app or source label (e.g., Messages, Share Sheet)."
+        },
+        "acknowledged": {
+          "type": "boolean",
+          "description": "Whether the linked device acknowledged reading this alert."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modified server timestamp (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "pairingId",
+        "senderUid",
+        "senderDeviceName",
+        "memberUids",
+        "category",
+        "title",
+        "body",
+        "acknowledged",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and device settings."
+    },
+    "/pairings/{pairingId}": {
+      "schema": { "$ref": "#/entities/DevicePairing" },
+      "description": "Six-character pairing room linking two authenticated phones."
+    },
+    "/pairings/{pairingId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SharedMessage" },
+      "description": "Real-time shared notifications, texts, and links for a pairing."
+    }
+  }
+}

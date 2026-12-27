@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">NotiSms Bridge</string>
+    <string name="tagline">Real-time phone link &amp; alert relay</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="auth_subtitle">Link two Android phones securely and share alerts, texts, and links in real time.</string>
+    <string name="nav_feed">Feed</string>
+    <string name="nav_link">Link</string>
+    <string name="nav_settings">Settings</string>
+    <string name="send_alert">Send Alert</string>
+    <string name="notification_channel_name">Linked Phone Alerts</string>
+    <string name="notification_channel_desc">Shows alerts and messages relayed from your linked phone.</string>
+    <string name="notification_listener_label">NotiSms Bridge Relay</string>
+    <string name="policy_notice_title">Auto-Forwarding &amp; Privacy</string>
+    <string name="policy_notice_body">Notification access and SMS forwarding are controlled independently on each phone. When enabled and linked, NotiSms Bridge shares the notification title, app name, and message text with your paired device in real time. Turn either switch off anytime to stop immediately.</string>
+    <string name="cd_auth_hero">Two phones connected by a live signal wave</string>
+    <string name="cd_empty_relay">No shared alerts yet</string>
+    <string name="cd_copy_code">Copy pairing code</string>
+    <string name="cd_share_code">Share pairing code</string>
+    <string name="cd_compose_alert">Compose alert to share</string>
+    <string name="cd_reply_sms">Reply via Messages app</string>
+    <string name="cd_copy_message">Copy message text</string>
+    <string name="cd_ack_message">Mark as acknowledged</string>
+    <string name="cd_delete_message">Delete alert</string>
+    <string name="cd_share_message">Share alert text</string>
+    <string name="cd_dismiss_error">Dismiss error</string>
+</resources>

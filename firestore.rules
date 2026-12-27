@@ -1,0 +1,252 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPairingCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isTimestampBound(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isNonEmptyStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'deviceName', 'shareAlertsEnabled', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'displayName', 'email', 'deviceName', 'shareAlertsEnabled', 'createdAt', 'updatedAt']) &&
+             isNonEmptyStr(data.userId, 1, 128) &&
+             isNonEmptyStr(data.displayName, 1, 60) &&
+             isOptionalStr(data, 'email', 120) &&
+             isNonEmptyStr(data.deviceName, 1, 40) &&
+             data.shareAlertsEnabled is bool &&
+             data.createdAt is timestamp &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidPairingStatus(status) {
+      return status == 'OPEN' || status == 'ACTIVE' || status == 'REVOKED';
+    }
+
+    function isValidDevicePairing(data) {
+      return data.keys().hasAll(['hostUid', 'hostDisplayName', 'hostDeviceName', 'memberUids', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'hostUid', 'hostDisplayName', 'hostDeviceName',
+               'partnerUid', 'partnerDisplayName', 'partnerDeviceName',
+               'memberUids', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isNonEmptyStr(data.hostUid, 1, 128) &&
+             isNonEmptyStr(data.hostDisplayName, 1, 60) &&
+             isNonEmptyStr(data.hostDeviceName, 1, 40) &&
+             (!('partnerUid' in data) || isNonEmptyStr(data.partnerUid, 1, 128)) &&
+             (!('partnerDisplayName' in data) || isNonEmptyStr(data.partnerDisplayName, 1, 60)) &&
+             (!('partnerDeviceName' in data) || isNonEmptyStr(data.partnerDeviceName, 1, 40)) &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 &&
+             data.memberUids.size() <= 2 &&
+             (data.memberUids[0] is string) &&
+             isValidPairingStatus(data.status) &&
+             data.createdAt is timestamp &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    function isValidMessageCategory(cat) {
+      return cat == 'TEXT' || cat == 'NOTIFICATION' || cat == 'URGENT' || cat == 'LINK';
+    }
+
+    function isValidSharedMessage(data) {
+      return data.keys().hasAll([
+               'pairingId', 'senderUid', 'senderDeviceName', 'memberUids',
+               'category', 'title', 'body', 'acknowledged', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'pairingId', 'senderUid', 'senderDeviceName', 'memberUids',
+               'category', 'title', 'body', 'sourceApp', 'acknowledged', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidPairingCode(data.pairingId) &&
+             isNonEmptyStr(data.senderUid, 1, 128) &&
+             isNonEmptyStr(data.senderDeviceName, 1, 40) &&
+             data.memberUids is list &&
+             data.memberUids.size() == 2 &&
+             (data.memberUids[0] is string) &&
+             (data.memberUids[1] is string) &&
+             isValidMessageCategory(data.category) &&
+             isNonEmptyStr(data.title, 1, 120) &&
+             isNonEmptyStr(data.body, 1, 2000) &&
+             isOptionalStr(data, 'sourceApp', 60) &&
+             data.acknowledged is bool &&
+             data.createdAt is timestamp &&
+             isTimestampBound(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User Profile (strictly owner-isolated for PII protection)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       isTimestampBound(incoming().createdAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'deviceName', 'shareAlertsEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Device Pairings (6-character invite code rooms, no PII stored)
+    match /pairings/{pairingId} {
+      allow get: if isSignedIn() &&
+                    isValidPairingCode(pairingId) &&
+                    (request.auth.uid in existing().memberUids || existing().status == 'OPEN');
+
+      // Client queries MUST include .whereArrayContains("memberUids", uid)
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidPairingCode(pairingId) &&
+                       isValidDevicePairing(incoming()) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       !('partnerUid' in incoming()) &&
+                       !('partnerDisplayName' in incoming()) &&
+                       !('partnerDeviceName' in incoming()) &&
+                       isTimestampBound(incoming().createdAt);
+
+      // Action-Based Updates with Terminal State Lock on REVOKED
+      allow update: if isSignedIn() &&
+                       isValidPairingCode(pairingId) &&
+                       isValidDevicePairing(incoming()) &&
+                       existing().status != 'REVOKED' &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().hostDisplayName == existing().hostDisplayName &&
+                       incoming().hostDeviceName == existing().hostDeviceName &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Second phone joins an OPEN pairing code
+                         (
+                           existing().status == 'OPEN' &&
+                           existing().hostUid != request.auth.uid &&
+                           incoming().status == 'ACTIVE' &&
+                           incoming().partnerUid == request.auth.uid &&
+                           ('partnerDisplayName' in incoming()) &&
+                           ('partnerDeviceName' in incoming()) &&
+                           incoming().memberUids.size() == 2 &&
+                           incoming().memberUids[0] == existing().hostUid &&
+                           incoming().memberUids[1] == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'partnerUid', 'partnerDisplayName', 'partnerDeviceName',
+                             'memberUids', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Either member revokes/disconnects the pairing (terminal)
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().status == 'REVOKED' &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      // Host may delete an unused OPEN pairing invite
+      allow delete: if isSignedIn() &&
+                       isValidPairingCode(pairingId) &&
+                       existing().hostUid == request.auth.uid &&
+                       existing().status == 'OPEN';
+
+      // 3. Relayed Messages & Alerts Subcollection (denormalized memberUids for fast list evaluation)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidPairingCode(pairingId) &&
+                      isValidId(messageId) &&
+                      request.auth.uid in existing().memberUids;
+
+        // Client queries MUST include .whereArrayContains("memberUids", uid)
+        allow list: if isSignedIn() &&
+                       request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidPairingCode(pairingId) &&
+                         isValidId(messageId) &&
+                         isValidSharedMessage(incoming()) &&
+                         incoming().pairingId == pairingId &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().acknowledged == false &&
+                         isTimestampBound(incoming().createdAt) &&
+                         exists(/databases/$(database)/documents/pairings/$(pairingId)) &&
+                         get(/databases/$(database)/documents/pairings/$(pairingId)).data.status == 'ACTIVE' &&
+                         request.auth.uid in get(/databases/$(database)/documents/pairings/$(pairingId)).data.memberUids &&
+                         incoming().memberUids == get(/databases/$(database)/documents/pairings/$(pairingId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidPairingCode(pairingId) &&
+                         isValidId(messageId) &&
+                         isValidSharedMessage(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().pairingId == existing().pairingId &&
+                         incoming().senderUid == existing().senderUid &&
+                         incoming().senderDeviceName == existing().senderDeviceName &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().category == existing().category &&
+                         incoming().title == existing().title &&
+                         incoming().body == existing().body &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'acknowledged', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidPairingCode(pairingId) &&
+                         isValidId(messageId) &&
+                         request.auth.uid in existing().memberUids;
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "NotiSms Bridge",
+  "description": "Link two phones and share alerts and messages in real time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
