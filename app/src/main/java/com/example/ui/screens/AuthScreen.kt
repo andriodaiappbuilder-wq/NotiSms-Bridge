@@ -238,6 +238,7 @@ fun AuthScreen(
                         },
                         onAuthCancelled = {
                             isLoading = false
+                            errorMessage = "Sign-in was cancelled. Please select a Google account to continue."
                         },
                     )
                 },
