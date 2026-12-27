@@ -36,10 +36,29 @@ jobs:
             ln -s android-37.0 "$ANDROID_SDK_PATH/platforms/android-37"
           fi
 
+      - name: Verify or restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              echo "::error::Missing app/google-services.json. Add app/google-services.json to the repository or save its contents in a GitHub repository secret named GOOGLE_SERVICES_JSON."
+              exit 1
+            fi
+          fi
+
       - name: Restore debug keystore
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
+          if [ -f debug.keystore.base64 ]; then
+            mkdir -p "$HOME/.android"
+            if [ ! -f "$HOME/.android/debug.keystore" ]; then
+              base64 --decode debug.keystore.base64 > "$HOME/.android/debug.keystore"
+            fi
+            if [ ! -f debug.keystore ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            fi
           fi
 
       - name: Set up Gradle
