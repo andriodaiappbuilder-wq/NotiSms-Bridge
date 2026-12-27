@@ -236,9 +236,15 @@ fun AuthScreen(
                             isLoading = false
                             errorMessage = msg
                         },
-                        onAuthCancelled = {
+                        onAuthCancelled = { detail ->
                             isLoading = false
-                            errorMessage = "Sign-in was cancelled. Please select a Google account to continue."
+                            errorMessage = buildString {
+                                append("Sign-in was cancelled. Please select a Google account to continue.")
+                                if (!detail.isNullOrBlank()) {
+                                    append("\n\n")
+                                    append(detail)
+                                }
+                            }
                         },
                     )
                 },
